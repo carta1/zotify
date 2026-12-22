@@ -39,7 +39,7 @@ dependencies = [
 zotify = "zotify.__main__:main"
 
 [tool.setuptools.package-data]
-zotify = ["web_ui.html"]
+zotify = ["web_ui.html", "icon.svg"]
 
 [tool.uv.config-settings]
 editable_mode = "compat"
