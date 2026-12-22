@@ -471,6 +471,55 @@
     .pill-done { background: var(--accent-soft); color: var(--accent); }
     .pill-error { background: var(--danger-soft); color: var(--danger); }
 
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(59, 130, 246, 0.25);
+      border-top-color: var(--info);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--text-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-item {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .progress-track {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 99px;
+      transition: width 260ms var(--ease);
+    }
+    .progress-fill.indeterminate {
+      width: 38% !important;
+      background: var(--info);
+      animation: indet 1.2s ease-in-out infinite;
+    }
+    @keyframes indet {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
+    }
+
     /* Collapsible Console Log Drawer */
     .log-drawer {
       border-top: 1px solid var(--hairline);
@@ -1206,15 +1255,33 @@
         document.getElementById("jobCount").textContent = `(${data.jobs.length})`;
         const jobsEl = document.getElementById("jobsList");
         jobsEl.innerHTML = data.jobs.length
-          ? data.jobs.map((j) => `
+          ? data.jobs.map((j) => {
+              const isRunning = j.status === "running";
+              const hasTotal = j.total_count > 0;
+              const pctText = hasTotal ? `${j.progress}% (${j.done_count}/${j.total_count})` : "…";
+              return `
               <div class="job-card">
                 <div class="job-top">
-                  <span class="job-title" title="${esc(j.label)}">${esc(j.label)}</span>
-                  <span class="pill pill-${esc(j.status)}">${esc(j.status)}</span>
+                  <div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
+                    ${isRunning ? `<div class="spinner"></div>` : ""}
+                    <span class="job-title" title="${esc(j.label)}">${esc(j.label)}</span>
+                  </div>
+                  <span class="pill pill-${esc(j.status)}">${isRunning && hasTotal ? `${j.progress}%` : esc(j.status)}</span>
                 </div>
-                <div class="job-sub">${j.finished_at ? `Finished ${esc(j.finished_at)}` : `Queued ${esc(j.created_at)}`}</div>
+                ${isRunning ? `
+                  <div class="progress-meta">
+                    <span class="progress-item" title="${esc(j.current_item)}">${esc(j.current_item || "Starting…")}</span>
+                    <span>${pctText}</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill ${hasTotal ? "" : "indeterminate"}" style="width:${j.progress || 0}%"></div>
+                  </div>
+                ` : `
+                  <div class="job-sub">${j.finished_at ? `Finished ${esc(j.finished_at)}${j.total_count ? ` · ${j.done_count}/${j.total_count} tracks` : ""}` : `Queued ${esc(j.created_at)}`}</div>
+                `}
                 ${j.error ? `<div style="color:var(--danger);font-size:11.5px;margin-top:4px;">${esc(j.error)}</div>` : ""}
-              </div>`).join("")
+              </div>`;
+            }).join("")
           : `<div class="page-sub" style="padding:10px 4px;">No active downloads.</div>`;
 
         const logsEl = document.getElementById("logsList");

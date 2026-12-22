@@ -84,7 +84,7 @@ def _find_spotdl() -> str | None:
     return str(candidate) if candidate.is_file() else None
 
 
-def _run_spotdl(uris: list[str], state: GuiState) -> None:
+def _run_spotdl(uris: list[str], state: GuiState, job_id: str) -> None:
     spotdl_bin = _find_spotdl()
     if not spotdl_bin:
         raise RuntimeError("spotdl executable not found. Install it with: pipx install spotdl")
@@ -118,6 +118,7 @@ def _run_spotdl(uris: list[str], state: GuiState) -> None:
     if Zotify.CONFIG.get_lyrics_to_file() or Zotify.CONFIG.get_lyrics_to_metadata():
         cmd.extend(["--lyrics", "synced"])
 
+    state.update_job(job_id, current_item="Resolving Spotify metadata...")
     state.add_log("INFO", f"Running spotDL ({fmt}) -> {root_path}")
     proc = subprocess.Popen(
         cmd,
@@ -127,11 +128,26 @@ def _run_spotdl(uris: list[str], state: GuiState) -> None:
         bufsize=1,
     )
     assert proc.stdout is not None
+    found_re = re.compile(r"Found\s+(\d+)\s+songs?", re.IGNORECASE)
+    dl_re = re.compile(r'^Downloaded\s+"([^"]+)"')
+    skip_re = re.compile(r"^Skipping\s+(.+?)(?:\s+\(|$)")
     for raw_line in proc.stdout:
         clean = ANSI_RE.sub("", raw_line).strip()
-        if clean:
-            level = "ERROR" if "error" in clean.lower() else "INFO"
-            state.add_log(level, clean)
+        if not clean:
+            continue
+        level = "ERROR" if "error" in clean.lower() else "INFO"
+        state.add_log(level, clean)
+
+        if m := found_re.search(clean):
+            total = int(m.group(1))
+            state.update_job(job_id, total_count=total, current_item=f"Downloading 0 / {total}...")
+        elif m := dl_re.search(clean):
+            state.advance_job(job_id, m.group(1))
+        elif m := skip_re.search(clean):
+            state.advance_job(job_id, f"Skipped: {m.group(1)}")
+        elif any(err in clean for err in ("LookupError:", "AudioProviderError:", "FFmpegError:")):
+            state.advance_job(job_id, "Skipped (unavailable)")
+
     ret = proc.wait()
     if ret != 0:
         raise RuntimeError(f"spotDL exited with code {ret}")
@@ -204,6 +220,10 @@ class GuiState:
             "label": label,
             "uris": uris or [],
             "status": "queued",
+            "progress": 0,
+            "done_count": 0,
+            "total_count": 0,
+            "current_item": "",
             "created_at": datetime.now().strftime("%H:%M:%S"),
             "finished_at": None,
             "error": None,
@@ -215,6 +235,23 @@ class GuiState:
         self.job_queue.put(job["id"])
         self.add_log("INFO", f"Queued: {label}")
         return job
+
+    def update_job(self, job_id: str, **fields: Any) -> None:
+        with self.lock:
+            job = self._find_job(job_id)
+            if job:
+                job.update(fields)
+
+    def advance_job(self, job_id: str, item_label: str) -> None:
+        with self.lock:
+            job = self._find_job(job_id)
+            if not job:
+                return
+            job["done_count"] += 1
+            total = job["total_count"]
+            if total > 0:
+                job["progress"] = min(100, round(job["done_count"] / total * 100))
+            job["current_item"] = item_label
 
     def _find_job(self, job_id: str) -> dict[str, Any] | None:
         for job in self.jobs:
@@ -237,7 +274,7 @@ class GuiState:
                 mode = job["mode"]
                 if mode == "urls":
                     if self.engine == "spotdl":
-                        _run_spotdl(job["uris"], self)
+                        _run_spotdl(job["uris"], self, job_id)
                     else:
                         uri_str = " ".join(job["uris"])
                         Query(Zotify.DATETIME_LAUNCH).request(uri_str).execute()
@@ -250,6 +287,7 @@ class GuiState:
 
                 with self.lock:
                     job["status"] = "done"
+                    job["progress"] = 100
                     job["finished_at"] = datetime.now().strftime("%H:%M:%S")
                 self.add_log("INFO", f"Finished: {job['label']}")
             except Exception as exc:
