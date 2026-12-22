@@ -453,6 +453,50 @@ class ZotifyJsApi:
             raise RuntimeError("Client API is disabled in config.")
         return {"items": _fetch_library(kind)}
 
+    def get_local_tracks(self) -> dict[str, Any]:
+        audio_exts = {".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav"}
+        root_path = Path(str(Zotify.CONFIG.get_root_path())).expanduser()
+        tracks: list[dict[str, Any]] = []
+        if root_path.exists():
+            for p in root_path.rglob("*"):
+                if p.is_file() and p.suffix.lower() in audio_exts:
+                    stat = p.stat()
+                    tracks.append(
+                        {
+                            "name": p.stem,
+                            "ext": p.suffix.lstrip(".").upper(),
+                            "size_mb": round(stat.st_size / (1024 * 1024), 1),
+                            "mtime": stat.st_mtime,
+                            "path": str(p),
+                        }
+                    )
+        tracks.sort(key=lambda t: t["mtime"], reverse=True)
+        return {"root": str(root_path), "tracks": tracks[:500]}
+
+    def reveal_file(self, path: str) -> dict[str, bool]:
+        target = Path(path).expanduser()
+        if target.exists():
+            subprocess.Popen(["open", "-R", str(target)])
+            return {"ok": True}
+        return {"ok": False}
+
+    def get_audio_data(self, path: str) -> dict[str, str]:
+        import base64
+        import mimetypes
+
+        target = Path(path).expanduser()
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        mime, _ = mimetypes.guess_type(str(target))
+        mime = mime or "audio/mpeg"
+        b64 = base64.b64encode(target.read_bytes()).decode("ascii")
+        return {"data_url": f"data:{mime};base64,{b64}", "name": target.stem}
+
+    def clear_finished_jobs(self) -> dict[str, bool]:
+        with GUI_STATE.lock:
+            GUI_STATE.jobs = [j for j in GUI_STATE.jobs if j["status"] in {"queued", "running"}]
+        return {"ok": True}
+
     def download(self, data: dict[str, Any]) -> dict[str, Any]:
         return _enqueue_download(data)
 
@@ -529,6 +573,10 @@ class ZotifyGuiHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/config":
                 self._send_json({"config": _get_config_snapshot()})
+                return
+
+            if parsed.path == "/api/local-tracks":
+                self._send_json(ZotifyJsApi().get_local_tracks())
                 return
 
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
