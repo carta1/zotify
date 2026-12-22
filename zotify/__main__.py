@@ -152,14 +152,15 @@ def main():
     
     args = parser.parse_args()
     if args.gui:
-        from zotify.config import LoginHandler
-        LoginHandler.AUTO_OPEN_OAUTH = True
-    Zotify.boot(args)
-    
-    if args.gui:
+        from zotify.config import LogHandler
+        Zotify.start_stats()
+        Zotify.CONFIG.load(args)
+        Zotify.LOGGER = LogHandler.start_logger(Zotify.DATETIME_LAUNCH)
         from zotify.gui import run_gui
         run_gui(port=args.gui_port, open_browser=not args.no_browser, web_only=args.web_only)
         return
+
+    Zotify.boot(args)
     
     from zotify.app import client
     client(args, modes)

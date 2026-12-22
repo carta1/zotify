@@ -650,8 +650,29 @@ def _start_server(port: int) -> ThreadingHTTPServer:
         return ThreadingHTTPServer(("127.0.0.1", 0), ZotifyGuiHandler)
 
 
+def _try_silent_login() -> None:
+    """Attempt non-blocking login from saved credentials without opening OAuth port 4381."""
+    try:
+        creds = LoginHandler.get_creds_from_file(Zotify.CONFIG.get_credentials_location())
+        LoginHandler.login5_cred_login(creds)
+        if LoginHandler.SESSION:
+            Zotify.SESSION = LoginHandler.SESSION
+            _, quality, bitrate = Zotify.parse_dl_quality(Zotify.CONFIG.get_download_qual_pref())
+            Zotify.DOWNLOAD_QUALITY = quality
+            Zotify.DOWNLOAD_BITRATE = bitrate
+    except Exception:
+        pass
+    try:
+        if Zotify.CONFIG.permit_client_api():
+            api_creds = LoginHandler.get_creds_from_file(Zotify.CONFIG.get_api_credentials_location())
+            LoginHandler.oauth_cred_login(api_creds)
+    except Exception:
+        pass
+
+
 def run_gui(port: int = 8765, open_browser: bool = True, web_only: bool = False) -> None:
     GUI_STATE.install_printer_hook()
+    threading.Thread(target=_try_silent_login, daemon=True).start()
     worker = threading.Thread(target=GUI_STATE.worker_loop, daemon=True)
     worker.start()
 
