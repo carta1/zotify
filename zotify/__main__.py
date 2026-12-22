@@ -59,6 +59,23 @@ def main():
                         action='store_true',
                         dest=DEBUG.lower(),
                         help=f'Enables debugging, printing extra information and creating a `{CONFIG_FILE.replace(".json", "_DEBUG.json")}` file')
+    parser.add_argument('--gui',
+                        action='store_true',
+                        dest='gui',
+                        help='Launch the Zotify desktop GUI window')
+    parser.add_argument('--web',
+                        action='store_true',
+                        dest='web_only',
+                        help='Open the GUI in your web browser instead of a native window')
+    parser.add_argument('--port',
+                        type=int,
+                        dest='gui_port',
+                        default=8765,
+                        help='Port for the local Zotify Web UI (default: 8765)')
+    parser.add_argument('--no-browser',
+                        action='store_true',
+                        dest='no_browser',
+                        help='Do not automatically open the browser when launching --gui')
     
     # with args
     parser.add_argument('-c', '--config', '--config-location',
@@ -134,7 +151,15 @@ def main():
                             )
     
     args = parser.parse_args()
+    if args.gui:
+        from zotify.config import LoginHandler
+        LoginHandler.AUTO_OPEN_OAUTH = True
     Zotify.boot(args)
+    
+    if args.gui:
+        from zotify.gui import run_gui
+        run_gui(port=args.gui_port, open_browser=not args.no_browser, web_only=args.web_only)
+        return
     
     from zotify.app import client
     client(args, modes)

@@ -666,6 +666,7 @@ class LoginHandler:
     SESSION_BUILDER.conf.store_credentials  = False # stored_credentials == True by default
     SESSION             : Session           = None
     OAUTH               : OAuth             = None
+    AUTO_OPEN_OAUTH     : bool              = False
     
     @classmethod
     def get_creds_from_file(cls, cred_path: PurePath) -> dict | None:
@@ -685,6 +686,9 @@ class LoginHandler:
         redirect_url = f"http://{Zotify.CONFIG.get_oauth_address()}:{Zotify.CONFIG.get_oauth_port()}/login"
         def oauth_print(url):
             Printer.new_print(PrintChannel.MANDATORY, f"Click on the following link to login:\n{url}")
+            if LoginHandler.AUTO_OPEN_OAUTH:
+                import webbrowser
+                webbrowser.open(url)
         
         timeout = Zotify.CONFIG.get_oauth_timeout()
         return OAuth(client_id, redirect_url, oauth_print).set_scopes(SCOPES).set_listen_all(True).set_timeout(timeout)
