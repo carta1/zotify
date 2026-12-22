@@ -107,7 +107,7 @@ def _run_spotdl(uris: list[str], state: GuiState, job_id: str) -> None:
         "2",
         "--simple-tui",
         "--output",
-        str(root_path / "{artists} - {title}.{output-ext}"),
+        str(root_path / "{list-name}/{artists} - {title}.{output-ext}"),
     ]
     if Zotify.CONFIG.get_skip_existing():
         cmd.append("--scan-for-songs")
@@ -502,6 +502,7 @@ class ZotifyJsApi:
                     tracks.append(
                         {
                             "name": p.stem,
+                            "folder": str(p.parent.relative_to(root_path)) if p.parent != root_path else "",
                             "ext": p.suffix.lstrip(".").upper(),
                             "size_mb": round(stat.st_size / (1024 * 1024), 1),
                             "mtime": stat.st_mtime,

@@ -1070,7 +1070,10 @@
                   <button class="icon-btn play" title="Preview track" onclick="playTrack('${esc(t.path)}')">
                     <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                   </button>
-                  <div class="track-name" title="${esc(t.name)}">${esc(t.name)}</div>
+                  <div style="min-width:0;">
+                    <div class="track-name" title="${esc(t.name)}">${esc(t.name)}</div>
+                    ${t.folder ? `<div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.folder)}</div>` : ""}
+                  </div>
                   <span class="fmt-tag">${esc(t.ext)}</span>
                   <span class="size-num">${t.size_mb} MB</span>
                   <button class="icon-btn" title="Reveal in Finder" onclick="revealFile('${esc(t.path)}')">
